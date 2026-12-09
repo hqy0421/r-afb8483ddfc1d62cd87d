@@ -79,6 +79,15 @@ export class ReadingInstruments {
       field('margin-label').textContent = pixels(value);
       this.actions.margin(value);
     });
+    field('node-quota').addEventListener('input', event => {
+      const raw = event.target.value.trim();
+      const value = raw === '' ? null : Number(raw);
+      field('quota-label').textContent = value === null || Number.isNaN(value)
+        ? 'unlimited'
+        : value + ' nodes';
+      this.actions.quota(value);
+      this.refresh(false);
+    });
     field('walk-form').addEventListener('submit', event => {
       event.preventDefault();
       this.actions.walk(this.options());
@@ -102,6 +111,10 @@ export class ReadingInstruments {
   reset(margin) {
     field('margin').value = String(margin);
     field('margin-label').textContent = pixels(margin);
+    const quota = this.actions.quotaValue ? this.actions.quotaValue() : 240;
+    field('node-quota').value = quota === null ? '' : String(quota);
+    field('quota-label').textContent = quota === null ? 'unlimited' : quota + ' nodes';
+    field('quota-state').textContent = '';
     field('walk-stations').replaceChildren();
     field('walk-status').textContent = 'Ready';
     field('export-walk').disabled = true;
@@ -113,15 +126,32 @@ export class ReadingInstruments {
   refresh(manual) {
     const data = this.actions.snapshot();
     if (!data) return;
+    const quota = data.quota;
+    const quotaText = !quota || !quota.active ? 'unlimited' : quota.quota + ' nodes';
     facts(field('window-facts'), [
       ['Resident / visible', data.resident + ' / ' + data.visible],
       ['Reading DOM nodes', data.dom],
+      ['Node quota', quotaText],
+      ['Visible core nodes', quota?.coreNodes ?? '—'],
       ['Measured blocks', data.known + ' / ' + data.blocks],
       ['Scroll extent', pixels(data.totalHeight)],
       ['Content width', pixels(data.width)],
       ['Observer deliveries', data.observer.deliveries],
       ['Layout read', ms(data.layoutReadMs)],
     ]);
+    const state = field('quota-state');
+    if (state && quota) {
+      if (!quota.active) {
+        state.textContent = 'Quota off · ' + data.dom + ' nodes resident under the pixel reserve.';
+      } else if (quota.coreOverQuota) {
+        state.textContent = 'Visible core is ' + quota.coreNodes + ' nodes > quota ' + quota.quota +
+          ' · shown in full (quota yields to the reading window).';
+      } else {
+        state.textContent = data.dom + ' / ' + quota.quota + ' nodes · visible core ' + quota.coreNodes +
+          ' · reserve ' + quota.reserveNodes + ' · direction ' +
+          (quota.direction > 0 ? 'down' : quota.direction < 0 ? 'up' : 'steady') + '.';
+      }
+    }
     if (field('residency-details').open) {
       field('resident-list').replaceChildren(residentLabels(data));
     }

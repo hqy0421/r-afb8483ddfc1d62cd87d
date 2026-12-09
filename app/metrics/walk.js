@@ -1,5 +1,6 @@
 import { environmentInfo } from './recorder.js';
 import { describeNumbers } from './series.js';
+import { residencySignature } from '../residency/node-quota.js';
 
 const defaults = Object.freeze({
   stations: 5,
@@ -42,6 +43,60 @@ function nextFrame(signal) {
     }
     signal.addEventListener('abort', abort, { once: true });
   });
+}
+
+/**
+ * Wait until the surface's real DOM has converged at the destination: the
+ * per-block key/node/visibility signature and the quota interval must repeat
+ * across several frames while no reconciliation ticket or observer report is
+ * queued. This keeps a fast move or reverse scroll from being judged on a
+ * transient reserve set (e.g. an off-screen table rows mounted for the old
+ * direction). Bounded so a stuck surface still proceeds to the frame samples.
+ */
+async function waitForConvergence(surface, signal, options = {}) {
+  const maxFrames = options.maxFrames ?? 45;
+  const stableFrames = options.stableFrames ?? 3;
+  let signature = '';
+  let stable = 0;
+  let frames = 0;
+  let snapshot = null;
+  for (let i = 0; i < maxFrames; i++) {
+    await nextFrame(signal);
+    frames++;
+    snapshot = surface.inspect();
+    const next = residencySignature(snapshot);
+    const busy = snapshot.commitQueued || snapshot.observer.queued > 0;
+    stable = !busy && next === signature ? stable + 1 : 0;
+    signature = next;
+    if (stable >= stableFrames) {
+      return {
+        settled: true,
+        frames,
+        dom: snapshot.dom,
+        resident: snapshot.resident,
+        quota: snapshot.quota ? {
+          quota: snapshot.quota.quota,
+          active: snapshot.quota.active,
+          first: snapshot.quota.first,
+          last: snapshot.quota.last,
+          coreOverQuota: snapshot.quota.coreOverQuota,
+        } : null,
+      };
+    }
+  }
+  return {
+    settled: false,
+    frames,
+    dom: snapshot?.dom ?? null,
+    resident: snapshot?.resident ?? null,
+    quota: snapshot?.quota ? {
+      quota: snapshot.quota.quota,
+      active: snapshot.quota.active,
+      first: snapshot.quota.first,
+      last: snapshot.quota.last,
+      coreOverQuota: snapshot.quota.coreOverQuota,
+    } : null,
+  };
 }
 
 export function classifyStation(readings, timing, options) {
@@ -116,6 +171,11 @@ export class ResidencyWalk {
       };
     }
     const arrival = this.recorder.mark();
+    // Let the quota-aware residency settle at the destination (including any
+    // reallocation after a fast reverse) before measuring the station. The
+    // verdict below therefore describes the converged real DOM.
+    const convergence = await waitForConvergence(this.surface, signal);
+    signal.throwIfAborted();
     for (let i = 0; i < options.frames; i++) {
       const stamp = await nextFrame(signal);
       const sample = this.surface.inspect();
@@ -132,6 +192,9 @@ export class ResidencyWalk {
         scrollTop: sample.scrollTop,
         layoutReadMs: sample.layoutReadMs,
         boxReports: sample.observer.boxReports,
+        quota: sample.quota?.active ? sample.quota.quota : null,
+        rangeFirst: sample.range?.first ?? null,
+        rangeLast: sample.range?.last ?? null,
       });
     }
     const timing = this.recorder.since(arrival, options.frameMs);
@@ -140,6 +203,7 @@ export class ResidencyWalk {
       move,
       readings,
       timing,
+      convergence,
       approachMs: arrival.stamp - started.stamp,
       ...classifyStation(readings, timing, options),
     };
@@ -161,6 +225,7 @@ export class ResidencyWalk {
       status: 'running',
       current: null,
       stations: [],
+      quota: this.surface.quotaInfo(),
       baseline: this.surface.inspect(),
     };
     this.report = report;

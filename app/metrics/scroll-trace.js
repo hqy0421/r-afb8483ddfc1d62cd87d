@@ -38,6 +38,10 @@ export function traceReading(surface, stamp = performance.now()) {
     changed: snapshot.counters.changed,
     reports: snapshot.observer.boxReports,
     readCost: snapshot.layoutReadMs,
+    quota: snapshot.quota?.active ? snapshot.quota.quota : null,
+    quotaFirst: snapshot.quota?.first ?? null,
+    quotaLast: snapshot.quota?.last ?? null,
+    direction: snapshot.quota?.direction ?? 0,
   };
 }
 

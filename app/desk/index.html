@@ -99,6 +99,12 @@
           <output id="margin-label" for="margin">500 px</output>
           <input id="margin" type="range" min="0" max="2400" step="50" value="500">
         </label>
+        <label class="field range-field">Node quota · resident DOM
+          <output id="quota-label" for="node-quota">240 nodes</output>
+          <input id="node-quota" type="number" min="0" max="5000" step="10" value="240" inputmode="numeric" aria-describedby="quota-hint quota-state">
+        </label>
+        <p class="hint" id="quota-hint">Budget for off-screen reserve blocks. Readings inside the viewport are always mounted in full, even when the visible content exceeds the quota. Clear the field for unlimited.</p>
+        <p class="hint" id="quota-state" aria-live="polite"></p>
         <details id="residency-details">
           <summary>Resident readings</summary>
           <div id="resident-list"></div>

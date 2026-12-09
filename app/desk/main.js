@@ -61,6 +61,8 @@ class FieldDesk {
       snapshot: () => this.surface?.inspect(),
       series: budget => this.recorder.recent(64, budget),
       margin: value => this.surface?.setMargin(value),
+      quota: value => this.surface?.setNodeQuota(value),
+      quotaValue: () => this.surface?.nodeQuota ?? null,
       walk: options => this.run(options),
       stop: () => this.walk?.cancel(),
       revisit: key => this.move(key, 'station'),
@@ -263,4 +265,31 @@ class FieldDesk {
 }
 
 const desk = new FieldDesk();
+
+// Stable in-page handle for diagnostics and automated verification. The UI
+// controls are the primary interface; this exposes the live reader state so
+// scenarios (quota changes, convergence waits, station checks) can be driven
+// deterministically without relying on timing quirks.
+globalThis.VirtualResidency = {
+  desk,
+  get surface() {
+    return desk.surface;
+  },
+  get walk() {
+    return desk.walk;
+  },
+  setNodeQuota(value) {
+    return desk.surface?.setNodeQuota(value) ?? false;
+  },
+  inspect() {
+    return desk.surface?.inspect() ?? null;
+  },
+  async settled(options) {
+    return desk.surface ? desk.surface.whenSettled(options) : { settled: false };
+  },
+  async go(key) {
+    return desk.move(key, 'diagnostic');
+  },
+};
+
 await desk.start();

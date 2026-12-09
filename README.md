@@ -20,6 +20,7 @@ Open [the local reading desk](http://127.0.0.1:4176). Set `$env:PORT` before sta
 - Search for **Handover 4** in **Find**. Open its reading and expand the notes. Inspect the change in resident nodes or open **Inspect height estimates** to compare measured heights and the current scroll extent.
 - Save a reading under **Marks**, reload the page, and restore it. Then open `app/samples/estuary-revised.json` in **Open manual** to see the edition check. Imported manuals use format 1, with a manual ID, edition and ordered chapters containing essay, table, record or procedure blocks. The samples show the required fields.
 - Use **Run walk** to visit measured stations and **Save measurements** to export the interval samples, DOM counts, target boxes, and browser resource timing. A station outside the configured limits appears as over budget. A station without evidence stops the walk.
+- The **Node quota · resident DOM** field in the Window panel budgets DOM nodes for the off-screen reserve blocks around the real reading window (default 240). Every block intersecting the viewport is always mounted in full: when the 90-row table is genuinely visible, all 90 rows render even though the visible core alone exceeds the quota, and the panel reports `Visible core is … > quota … · shown in full`. An expensive off-screen reserve is released by retracting the outermost reserve edges first; the transform/prefix-sum alignment keeps the visible line at the same screen position. After a fast reverse scroll the next reconciliation spends the remaining budget on the new direction's adjacent blocks first, and each walk station waits for the resident set and observer queues to converge (three identical signatures) before classifying over/within. Clear the field to disable the quota and restore the plain pixel-margin window.
 - Use **Record** in **Scroll trace** and scroll in both directions in the reading pane. Choose a checkpoint and select **Revisit** to restore that location. The trace records reading node counts, the mounted and evicted blocks, and the height reports seen as the scroll window moved.
 - In the reading pane, select text from mounted readings and click **Copy selection**. Clipboard access is subject to browser permission.
 
@@ -32,7 +33,7 @@ npm.cmd test
 npm.cmd run test:browser -- --evidence ../author/browser-evidence.json
 ```
 
-`npm test` runs the Node tests, builds the app and launches the installed browser headlessly against a free loopback port. The browser test detects standard Chrome and Edge paths on Windows. To override the detected executable:
+`npm test` runs the Node tests, builds the app and launches the installed browser headlessly against a free loopback port. `npm run test:unit` runs the geometry/metrics suites and the quota-planner tests in `tests/core.test.js` and `tests/quota.test.js`. The browser suite detects standard Chrome and Edge paths on Windows and common Chromium binaries/wrappers on Linux (including `/usr/local/bin/solocoder-chromium`). To override the detected executable:
 
 ```powershell
 $env:BROWSER_PATH = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
